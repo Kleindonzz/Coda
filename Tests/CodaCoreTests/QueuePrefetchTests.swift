@@ -344,3 +344,5 @@ struct QueuePrefetchTests {
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("partial").path)) ?? []).isEmpty)
     }
 }
+
+// CI trigger
