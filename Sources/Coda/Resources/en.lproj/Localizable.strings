@@ -113,6 +113,9 @@
 "从歌单中删除" = "Remove from Playlist";
 "已从歌单中删除" = "Removed from playlist";
 "查看专辑" = "Go to Album";
+"前往来源歌单" = "Go to Source Playlist";
+"定位正在播放歌曲" = "Locate Playing Song";
+"从播放队列移除" = "Remove from Queue";
 "查看歌手：%@" = "Go to Artist: %@";
 "复制链接" = "Copy Link";
 "分享" = "Share";

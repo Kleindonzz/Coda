@@ -3,6 +3,7 @@ import SwiftUI
 /// The iPad queue shares the player's backdrop and replaces its lyric column.
 /// There is no navigation container, sheet chrome, or separate background.
 struct IOSInlinePlaybackQueueView: View {
+    var onOpenDestination: (Destination) -> Void = { _ in }
     @EnvironmentObject private var player: PlayerService
     @Environment(\.nowPlayingFlushPanelEdges) private var flushPanelEdges
     @State private var rows: [InlineQueueItem] = []
@@ -107,11 +108,10 @@ struct IOSInlinePlaybackQueueView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button(role: .destructive) {
-                player.removeUpcoming(at: upcomingIndex, matching: track.id)
-            } label: {
-                Label("从待播清单移除", systemImage: "minus.circle")
-            }
+            QueueTrackContextMenuItems(
+                track: track, isCurrent: false, upcomingIndex: upcomingIndex,
+                onOpenDestination: onOpenDestination
+            )
         }
         .accessibilityAction(named: Text("上移")) {
             if upcomingIndex > 0 {

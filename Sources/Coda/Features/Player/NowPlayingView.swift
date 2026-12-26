@@ -846,7 +846,7 @@ struct NowPlayingView: View {
                         .transition(.opacity)
                 }
             case .queue:
-                IOSInlinePlaybackQueueView()
+                IOSInlinePlaybackQueueView(onOpenDestination: openTrackDestination)
                     .transition(.opacity)
             case .lyrics:
                 lyricsPanelContent
@@ -1588,6 +1588,7 @@ struct NowPlayingTrackMoreMenu: View {
     var compactButtonSize: CGFloat? = nil
     var onAddToPlaylist: (() -> Void)? = nil
     var onOpenDestination: ((Destination) -> Void)? = nil
+    @Environment(\.openDestination) private var environmentOpenDestination
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
 
@@ -1665,6 +1666,28 @@ struct NowPlayingTrackMoreMenu: View {
             .contentShape(Circle())
     }
 
+    /// The now-playing page passes a handler that dismisses it first; the
+    /// player bar relies on the navigation environment instead.
+    private func openDestination(_ destination: Destination) {
+        #if os(macOS)
+        showsMorePopover = false
+        #endif
+        if let onOpenDestination { onOpenDestination(destination) }
+        else { environmentOpenDestination(destination) }
+    }
+
+    /// Only the playing song has a source playlist; this menu is also the
+    /// player bar's, where no destination handler is passed in.
+    @ViewBuilder
+    private var sourcePlaylistButton: some View {
+        if player.currentTrack?.id == track.id, let playlistID = player.source.playlistID {
+            Button { openDestination(.playlist(playlistID)) } label: {
+                Label("前往来源歌单", systemImage: "music.note.list")
+            }
+            .accessibilityIdentifier("goToSourcePlaylist")
+        }
+    }
+
     @ViewBuilder
     private var menuContents: some View {
         if usesPortraitStyle {
@@ -1689,15 +1712,16 @@ struct NowPlayingTrackMoreMenu: View {
         SleepTimerMenu(player: player)
         #endif
         Divider()
+        sourcePlaylistButton
         if track.album.id != 0 {
             let album = track.album
-            Button { onOpenDestination?(.album(album.id)) } label: {
+            Button { openDestination(.album(album.id)) } label: {
                 Label("前往专辑：" + album.name, systemImage: "music.note.list")
             }
         }
         Menu {
             ForEach(track.artists.filter { $0.id != 0 }) { artist in
-                Button(artist.name) { onOpenDestination?(.artist(artist.id)) }
+                Button(artist.name) { openDestination(.artist(artist.id)) }
             }
         } label: { Label("前往歌手", systemImage: "music.mic") }
         Divider()
@@ -1713,6 +1737,7 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
+        sourcePlaylistButton
         Button {
             Platform.copyToPasteboard(string: track.musicShareURL?.absoluteString ?? "")
             ToastCenter.shared.show(String(localized: "链接已复制"))

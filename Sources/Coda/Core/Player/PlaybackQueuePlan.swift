@@ -18,6 +18,15 @@ enum PlaySource: Codable, Equatable {
         }
     }
 
+    /// The playlist this queue came from, when it has one to go back to.
+    var playlistID: Int? {
+        switch self {
+        case .playlist(let id): return id == 0 ? nil : id
+        case .qishuiFeed(_, let playlistID): return playlistID
+        default: return nil
+        }
+    }
+
     var qishuiFeed: QishuiFeedState? {
         if case .qishuiFeed(let feed, _) = self { return feed }
         return nil

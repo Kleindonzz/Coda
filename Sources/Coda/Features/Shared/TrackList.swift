@@ -106,6 +106,8 @@ struct TrackRow: View {
     var onRemoved: (() -> Void)?
     var onRecommendationReduced: ((Track) -> Void)?
     var onDeleteFromCloud: ((Track) -> Void)?
+    /// Transient emphasis after locating this row in its playlist.
+    var isHighlighted = false
     let onPlay: () -> Void
 
     private let player = PlayerService.shared
@@ -137,11 +139,13 @@ struct TrackRow: View {
          highlightsTopRanks: Bool = false, showsDuration: Bool = true, showsTrailingActions: Bool = true, showsLikeButton: Bool = true, showsAlbumSubtitle: Bool = false,
          chartRank: Int? = nil, previousChartRank: Int? = nil, chartGrowthRatio: Double? = nil,
          trailingText: String? = nil, removableFromPlaylistID: Int? = nil, onRemoved: (() -> Void)? = nil,
-         onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil, onPlay: @escaping () -> Void) {
+         onRecommendationReduced: ((Track) -> Void)? = nil, onDeleteFromCloud: ((Track) -> Void)? = nil,
+         isHighlighted: Bool = false, onPlay: @escaping () -> Void) {
         self.chartGrowthRatio = chartGrowthRatio
         self.chartRank = chartRank
         self.previousChartRank = previousChartRank
         self.onDeleteFromCloud = onDeleteFromCloud
+        self.isHighlighted = isHighlighted
         self.track = track
         self.index = index
         self.style = style
@@ -263,12 +267,11 @@ struct TrackRow: View {
         // Keep the row and its virtual scroll extent in agreement (#3).
         .frame(height: rowHeight)
         .opacity(isPlayable && !needsNetwork ? 1 : 0.45)
-        #if os(iOS)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
-                .fill(.primary.opacity(tapHighlightTrackID == track.id ? 0.08 : 0))
+                .fill(isHighlighted ? Theme.accent.opacity(0.16) : rowTapHighlight)
         )
-        #endif
+        .animation(AppAnimation.standard, value: isHighlighted)
         .contentShape(Rectangle())
         .scrollAwareHover { hovering in
             // Scrolling moves many rows beneath the pointer. Avoid starting a
@@ -294,6 +297,14 @@ struct TrackRow: View {
             tapHighlightTrackID = nil
             #endif
         }
+    }
+
+    private var rowTapHighlight: Color {
+        #if os(iOS)
+        return .primary.opacity(tapHighlightTrackID == track.id ? 0.08 : 0)
+        #else
+        return .clear
+        #endif
     }
 
     #if os(iOS)
@@ -877,6 +888,21 @@ final class SpectrumBarsView: PlatformView {
 
 // MARK: - Track list
 
+/// Gives only the located row a scroll identity, so ordinary rows keep the
+/// track-based identity their download state and cell reuse depend on.
+private struct LocatedTrackAnchor: ViewModifier {
+    let isLocated: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isLocated {
+            content.id("locatedTrack")
+        } else {
+            content
+        }
+    }
+}
+
 struct TrackListView: View {
     struct HorizontalLayout {
         let rows: Int
@@ -918,6 +944,8 @@ struct TrackListView: View {
     var trailingText: ((Track) -> String?)?
     var onLastTrackAppear: (() -> Void)?
     var selection: Binding<Set<Int>>?
+    /// Row to emphasize and expose as the `locatedTrack` scroll anchor.
+    var highlightedIndex: Int?
     var layout: Layout = .stack
     var horizontalLayout: HorizontalLayout?
 
@@ -1002,7 +1030,8 @@ struct TrackListView: View {
             onRecommendationReduced: recommendationContext == nil || recommendationHandler == nil
                 ? nil
                 : { replacement in recommendationHandler?(track, replacement) },
-            onDeleteFromCloud: onDeleteFromCloud
+            onDeleteFromCloud: onDeleteFromCloud,
+            isHighlighted: highlightedIndex == index
         ) {
             player.play(tracks: playbackQueue ?? tracks, source: source, startAt: track,
                         context: context)
@@ -1032,6 +1061,7 @@ struct TrackListView: View {
         .onAppear {
             if index == tracks.count - 1 { onLastTrackAppear?() }
         }
+        .modifier(LocatedTrackAnchor(isLocated: highlightedIndex == index))
         .overlay(alignment: .bottom) {
             if (showsRowSeparators ?? (libraryLayout.usesPanel && style == .likedMusic)),
                hasFollowingRow(at: index) {

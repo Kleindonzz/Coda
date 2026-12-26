@@ -243,6 +243,7 @@ private struct QueueRow: View {
     var upcomingIndex: Int? = nil
 
     private var player: PlayerService { .shared }
+    @Environment(\.openDestination) private var openDestination
     @State private var isHovering = false
 
     var body: some View {
@@ -304,5 +305,68 @@ private struct QueueRow: View {
         .background(.primary.opacity(isHovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .contextMenu {
+            QueueTrackContextMenuItems(
+                track: track, isCurrent: isCurrent, upcomingIndex: upcomingIndex
+            ) { destination in
+                player.activePanel = nil
+                openDestination(destination)
+            }
+        }
+    }
+}
+
+/// The queue rows' right-click menu, mirroring the song rows' actions
+/// (`TrackRow`) plus removing the row from the queue. Shared by the desktop
+/// queue panel and the iPad inline queue.
+struct QueueTrackContextMenuItems: View {
+    let track: Track
+    let isCurrent: Bool
+    var upcomingIndex: Int?
+    let onOpenDestination: (Destination) -> Void
+
+    private var player: PlayerService { .shared }
+
+    var body: some View {
+        if isCurrent {
+            Button("正在播放") {}
+                .disabled(true)
+        } else {
+            Button("播放") {
+                if let upcomingIndex { player.jumpToUpcoming(at: upcomingIndex, matching: track.id) }
+                else { player.jumpTo(track) }
+            }
+            Button("下一首播放") { player.addToPlayNext(track) }
+        }
+        TrackDownloadActions(track: track)
+        let provider = AccountStore.shared.provider(for: track)
+        if provider.supportsFavoriteChanges || provider.supports(.playlistTrackAddition) {
+            Button("收藏…") { AddToPlaylistPresenter.shared.track = track }
+        }
+        Divider()
+        if isCurrent, let playlistID = player.source.playlistID {
+            Button("前往来源歌单") { onOpenDestination(.playlist(playlistID)) }
+        }
+        if track.album.id != 0 {
+            Button("查看专辑") { onOpenDestination(.album(track.album.id)) }
+        }
+        ForEach(track.artists.filter { $0.id != 0 && !$0.name.isEmpty }.prefix(3)) { artist in
+            Button("查看歌手：\(artist.name)") { onOpenDestination(.artist(artist.id)) }
+        }
+        Divider()
+        if let url = track.musicShareURL {
+            Button("复制链接") {
+                Platform.copyToPasteboard(string: url.absoluteString)
+                ToastCenter.shared.show(String(localized: "链接已复制"))
+            }
+            ShareLink(item: url) { Text("分享") }
+        }
+        if !isCurrent {
+            Divider()
+            Button("从播放队列移除", role: .destructive) {
+                if let upcomingIndex { player.removeUpcoming(at: upcomingIndex, matching: track.id) }
+                else { player.removeFromUpcoming(track) }
+            }
+        }
     }
 }

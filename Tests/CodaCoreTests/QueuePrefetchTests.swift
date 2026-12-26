@@ -19,6 +19,13 @@ private func waitForPrefetch(_ predicate: () async throws -> Bool) async throws 
 
 @Suite("Queue order and offline selection", .timeLimit(.minutes(1)))
 struct PlaybackQueuePlanTests {
+    @Test func sourcePlaylistIsOnlyExposedForPlaylistQueues() {
+        #expect(PlaySource.playlist(42).playlistID == 42)
+        #expect(PlaySource.playlist(0).playlistID == nil)
+        #expect(PlaySource.album(42).playlistID == nil)
+        #expect(PlaySource.none.playlistID == nil)
+    }
+
     @Test func reorderingPreservesCurrentHistoryAndTheUndisplayedTail() throws {
         let queue = try (0..<350).map { try queueTrack($0) }
         let reordered = try #require(PlaybackQueuePlan.reorderingUpcoming(

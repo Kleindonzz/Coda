@@ -65,6 +65,10 @@ struct PlaylistDetailView: View {
     @State private var playlistName = ""
     @Environment(\.dismiss) private var dismiss
     @State private var searchFocused = false
+    /// Mirrored from the player so this page need not observe its progress ticks.
+    @State private var currentTrackID: Int?
+    @State private var locatedTrackIndex: Int?
+    @State private var highlightTask: Task<Void, Never>?
     #if os(iOS)
     @State private var showSearch = false
     #endif
@@ -134,9 +138,20 @@ struct PlaylistDetailView: View {
     var body: some View {
         ScrollViewReader { proxy in
             onlineContent
+                .overlay(alignment: .bottomTrailing) {
+                    locateCurrentTrackButton(proxy: proxy)
+                }
                 .panelRefresh(key: "playlist:\(playlistID):\(account.libraryRevision):\(downloads.network.isKnown):\(downloads.network.connected)") {
                     await loadPlaylist(force: $0)
                 }
+                .onReceive(player.$currentTrack) { track in
+                    guard currentTrackID != track?.id else { return }
+                    currentTrackID = track?.id
+                    locatedTrackIndex = nil
+                }
+                .onChange(of: model.filter) { _ in clearStaleLocatedIndex() }
+                .onChange(of: model.sortOrder) { _ in clearStaleLocatedIndex() }
+                .onDisappear { highlightTask?.cancel() }
 
         }
         .phoneCoverFlow(title: displayedDetail?.name ?? "", tracks: model.loadedScope == account.offlineScope ? playable : [],
@@ -150,6 +165,59 @@ struct PlaylistDetailView: View {
             TextField("歌单名称", text: $playlistName)
             Button("保存") { renamePlaylist() }
             Button("取消", role: .cancel) {}
+        }
+    }
+
+    /// Shown only while the playing song is in this playlist's loaded tracks.
+    @ViewBuilder
+    private func locateCurrentTrackButton(proxy: ScrollViewProxy) -> some View {
+        if let currentTrackID,
+           model.loadedScope == account.offlineScope,
+           model.orderedTracks.contains(where: { $0.id == currentTrackID }) {
+            FloatingGlassCircleButton(
+                systemImage: "scope",
+                label: "定位正在播放歌曲",
+                accessibilityID: "locateCurrentTrack"
+            ) {
+                locateCurrentTrack(proxy: proxy, trackID: currentTrackID)
+            }
+            .padding(.trailing, Theme.Layout.contentInset)
+            .padding(.bottom, LandscapeChromeBar.clearance + Theme.Spacing.component)
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        }
+    }
+
+    private func locateCurrentTrack(proxy: ScrollViewProxy, trackID: Int) {
+        // A search that hides the song would leave nothing to scroll to.
+        if !model.filteredTracks.contains(where: { $0.id == trackID }) {
+            model.filter = ""
+        }
+        guard let index = model.filteredTracks.firstIndex(where: { $0.id == trackID }) else { return }
+        locatedTrackIndex = index
+        highlightTask?.cancel()
+        // The anchor id appears with the highlight; scroll on the next turn,
+        // once that row has been laid out under its new identity.
+        DispatchQueue.main.async {
+            withAnimation(AppAnimation.smooth) {
+                proxy.scrollTo("locatedTrack", anchor: .center)
+            }
+        }
+        highlightTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            locatedTrackIndex = nil
+        }
+    }
+
+    /// Filtering or sorting can move the located row; drop the highlight
+    /// unless it still points at the playing song (locating clears the
+    /// search first, which must not cancel its own highlight).
+    private func clearStaleLocatedIndex() {
+        guard let locatedTrackIndex else { return }
+        let tracks = model.filteredTracks
+        if !tracks.indices.contains(locatedTrackIndex)
+            || tracks[locatedTrackIndex].id != currentTrackID {
+            self.locatedTrackIndex = nil
         }
     }
 
@@ -250,7 +318,8 @@ struct PlaylistDetailView: View {
                             removableFromPlaylistID: isOwnPlaylist ? playlistID : nil,
                             onRemoved: { track in Task { await model.remove(track) } },
                             recommendationContext: recommendationContext,
-                            onRecommendationReduced: { model.replaceRecommendation($0, with: $1) }
+                            onRecommendationReduced: { model.replaceRecommendation($0, with: $1) },
+                            highlightedIndex: locatedTrackIndex
                         )
                     }
 

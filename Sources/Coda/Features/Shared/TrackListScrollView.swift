@@ -180,6 +180,7 @@ struct MusicTrackPanel: View {
     var onRecommendationReduced: ((Track, Track) -> Void)?
     var trailingText: ((Track) -> String?)?
     var selection: Binding<Set<Int>>? = nil
+    var highlightedIndex: Int?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.musicLibraryContentWidth) private var contentWidth
     @ScaledMetric(relativeTo: .body) private var compactRowHeight: CGFloat = Theme.Layout.trackRowHeight
@@ -212,7 +213,7 @@ struct MusicTrackPanel: View {
                       onRecommendationReduced: onRecommendationReduced,
                       trailingText: trailingText,
                       onLastTrackAppear: horizontalLayout == nil ? onLastTrackAppear : nil,
-                      selection: selection,
+                      selection: selection, highlightedIndex: highlightedIndex,
                       horizontalLayout: horizontalLayout)
     }
 
